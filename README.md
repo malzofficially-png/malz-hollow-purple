@@ -10,6 +10,12 @@ Renderer C++ menggambar plasma, petir, percikan, pantulan, gelombang kejut, asap
 
 > **Posisi jari ditandai manual.** Preset bawaan mengikuti satu koreografi. Untuk rekaman lain, gunakan editor titik. Demo dan hasilnya mengandung kilatan terang serta suara ledakan.
 
+## English quick start
+
+Create a vertical plasma effect with a local C++ renderer, Python and FFmpeg. The [offline editor](editor.html) lets you place keyframes by hand. The built-in demo needs no camera footage. It contains bright flashes and loud sound effects.
+
+[Download the source ZIP](https://github.com/malzofficially-png/malz-hollow-purple/archive/refs/heads/main.zip), or follow the Git commands below on Ubuntu or Debian. After setup, run `python render.py --demo -o output/demo.mp4`. To preview one frame without audio, use the `--still` example below.
+
 ## Coba demo
 
 Gunakan Ubuntu 24.04 atau Debian dengan Python 3.10+, FFmpeg dengan libx264, dan g++ dengan OpenMP. Di Windows, jalankan perintah Linux ini dari Ubuntu di WSL.
@@ -133,3 +139,7 @@ node tests/editor.test.cjs
 ```
 
 Semua contoh gambar dibuat dari mode demo. Rekaman dan suara pribadi tidak disertakan. Simpan media kerja di folder `private/` agar Git mengabaikannya.
+
+---
+
+[MALZ OFFICIAL](https://github.com/malzofficially-png) · [Laporkan masalah](https://github.com/malzofficially-png/malz-hollow-purple/issues) · [Proyek lain](https://github.com/malzofficially-png?tab=repositories)
