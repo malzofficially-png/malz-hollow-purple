@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>MALZ · Editor titik Hollow Purple</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--text:#f4f1ff;--muted:#b7b4ca;--edge:#ffffff22;--accent:#cdb6ff}
+body{margin:0;background:radial-gradient(ellipse at 22% 10%,#292245,#0a0a12 65%);color:var(--text);font:15px/1.48 system-ui,sans-serif;min-height:100vh}
+main{max-width:930px;margin:auto;padding:clamp(15px,4vw,54px) 16px;display:grid;grid-template-columns:minmax(250px,380px) 1fr;gap:clamp(18px,4vw,52px);align-items:center}
+h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.05em;margin:5px 0 8px;line-height:1.12}
+p{color:var(--muted);margin:0 0 14px}
+.brand{color:var(--accent);font-size:12px;letter-spacing:.17em;font-weight:740}
+#stage{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:9/16;background:#06060c;box-shadow:0 18px 60px #0005,inset 0 0 0 1px var(--edge);border-radius:20px;cursor:crosshair;touch-action:manipulation}
+video,svg{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;pointer-events:none}
+#empty{position:absolute;top:45%;left:10%;width:80%;text-align:center;color:#c8bfdc}
+#counter{position:absolute;left:14px;bottom:14px;padding:6px 11px;border-radius:9px;background:#101022d9;pointer-events:none;font:13px monospace}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+button,.file,input[type=number]{background:#ffffff0b;border:1px solid var(--edge);border-radius:11px;font:inherit;color:inherit;padding:10px 13px;cursor:pointer}
+input[type=number]{width:90px;cursor:text;padding:8px}
+button:hover,.file:hover,.file:focus-within{background:#ffffff1e}
+.file{position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;max-width:100%;cursor:pointer}
+#export,.primary{background:var(--accent);color:#160d2f;font-weight:650}
+.primary:hover{background:#e3d7ff}
+#tabs button{flex:1;white-space:nowrap;border-bottom:2px solid var(--c)}
+#tabs button[aria-pressed=true]{border-color:var(--c);background:color-mix(in srgb,var(--c) 19%,transparent)}
+#range{width:100%;accent-color:var(--accent);margin:14px 0}
+#guide{min-height:45px}
+#status{font-size:13px;color:#dad2f9;overflow-wrap:anywhere;margin-top:14px}
+#summary{font:13px monospace;color:#d0c5ee;margin:8px 0 15px}
+hr{border:0;border-top:1px solid var(--edge);margin:20px 0}
+@media(max-width:700px){main{display:flex;flex-direction:column;padding:12px 15px 30px}#stage{width:min(70%,27vh);flex:none}section{width:100%}h1{font-size:29px}p{font-size:14px}button,.file{padding:8px 11px}}
+</style>
+<main>
+<div id="stage">
+ <video muted playsinline preload="auto" id="video"></video>
+ <span id="empty">Pilih video untuk mulai.</span>
+ <svg viewBox="0 0 540 960" id="layer" xmlns="http://www.w3.org/2000/svg"></svg>
+ <span id="counter"></span>
+</div>
+<section>
+<div class="brand">MALZ / HOLLOW PURPLE</div>
+<h1>Editor titik</h1>
+<p>Buka video lokal, pilih warna lalu ketuk posisi di video. Titik di antara dua penanda akan dihitung otomatis.</p>
+<div class="row">
+<label class="file primary">Buka video<input id="source" type="file" accept="video/*"></label>
+<label class="file">Impor JSON<input id="json" type="file" accept=".json,application/json"></label>
+</div>
+<label>Mulai klip pada detik <input type="number" id="start" min="0" step="0.01" value="0"></label>
+<hr>
+<div id="tabs" class="row">
+<button data-k="blue" style="--c:#50b9ff">01 Biru</button>
+<button data-k="red" style="--c:#ff6674">02 Merah</button>
+<button data-k="purple" style="--c:#c18aff">03 Ungu</button>
+</div>
+<p id="guide"></p>
+<input id="range" type="range" aria-label="Frame sumber">
+<div class="row">
+<button id="back" aria-label="Mundur satu frame">−1</button>
+<label>Frame <input type="number" id="frame"></label>
+<button id="next">+1</button><button id="del">Hapus titik</button>
+</div>
+<div id="summary"></div>
+<div class="row"><button id="export">Simpan tracks.json</button><button id="undo">Urungkan</button></div>
+<div id="status" role="status">Semua proses di halaman ini berjalan lokal. Simpan JSON sebelum menutup tab.</div>
+</section>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id)
+const video=el('video'),stage=el('stage'),range=el('range'),frame=el('frame'),statusBox=el('status')
+const tracks={
+ blue:[99,165,'Tandai ujung jari pertama. Bola biru akan muncul sedikit di atas titik.','#50b9ff'],
+ red:[136,165,'Tandai ujung jari kedua ketika kedua jari mulai terbuka.','#ff6674'],
+ purple:[164,261,'Tandai pusat bola ungu dari penyatuan jari, lintasan ke tangan, tangkapan hingga lemparan balik.','#c18aff']
+}
+let points={blue:[],red:[],purple:[]},key='blue',f=99,videoURL
+const historyList=[]
+const save=()=>{historyList.push(JSON.stringify(points));if(historyList.length>100)historyList.shift()}
+const msg=t=>{statusBox.textContent=t}
+const offset=()=>Math.max(0,Number(el('start').value)||0)
+function marker(list,n){
+ if(!list.length)return null
+ const i=list.findIndex(p=>p[0]>=n)
+ if(i<0)return list.at(-1).slice(1)
+ if(i===0||list[i][0]===n)return list[i].slice(1)
+ const [a,x,y]=list[i-1],[b,u,v]=list[i],t=(n-a)/(b-a)
+ return [x+(u-x)*t,y+(v-y)*t]
+}
+function draw(){
+ let circles=''
+ for(const [k,[lo,hi,,color]] of Object.entries(tracks)){
+  const p=marker(points[k],f)
+  if(!p||f<lo||f>hi)continue
+  const [x,y]=p
+  const exact=points[k].some(r=>r[0]===f)
+  circles+='<g transform="translate('+x+' '+y+')" stroke="'+color+'" fill="none" opacity="'+(key===k?1:.58)+'"><circle r="22" stroke="#151426" stroke-width="6"/><circle r="22" stroke-width="3" stroke-dasharray="'+(exact?'none':'6 5')+'"/><path d="M-30 0H30M0 -30V30" stroke-width="2"/></g>'
+ }
+ el('layer').innerHTML=circles
+ el('counter').textContent='f '+f+' / '+(offset()+f/30).toFixed(3)+' s'
+ el('summary').textContent='Biru '+points.blue.length+'   ·   Merah '+points.red.length+'   ·   Ungu '+points.purple.length
+}
+function seek(n){
+ const [lo,hi]=tracks[key]
+ f=Math.round(Math.min(hi,Math.max(lo,Number(n)||lo)))
+ range.value=frame.value=f
+ if(video.readyState>=1)video.currentTime=Math.min(offset()+(f+.3)/30,Math.max(0,video.duration-.01))
+ draw()
+}
+function select(k){
+ key=k
+ const [lo,hi,help]=tracks[k]
+ for(const btn of document.querySelectorAll('#tabs button'))btn.setAttribute('aria-pressed',String(btn.dataset.k===key))
+ for(const input of [range,frame]){input.min=lo;input.max=hi}
+ el('guide').textContent=lo+'–'+hi+'  ·  '+help
+ seek(f>=lo&&f<=hi?f:lo)
+}
+for(const btn of document.querySelectorAll('#tabs button'))btn.onclick=()=>select(btn.dataset.k)
+el('source').onchange=e=>{
+ const file=e.target.files[0];if(!file)return
+ if(videoURL)URL.revokeObjectURL(videoURL)
+ video.src=videoURL=URL.createObjectURL(file)
+}
+video.onloadedmetadata=()=>{el('empty').hidden=true;seek(f);msg('Video siap. Gunakan tombol panah kiri dan kanan untuk pindah frame.')}
+video.onerror=()=>msg('Browser gagal membaca video. Coba MP4 H.264.')
+el('start').onchange=()=>{el('start').value=offset();seek(f)}
+range.oninput=()=>seek(range.value)
+frame.onchange=()=>seek(frame.value)
+el('next').onclick=()=>seek(f+1)
+el('back').onclick=()=>seek(f-1)
+document.onkeydown=e=>{
+ if(e.target.tagName==='INPUT')return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(f+(e.key==='ArrowLeft'?-1:1))}
+}
+stage.onclick=e=>{
+ if(video.readyState<2||video.seeking)return msg('Buka video dan tunggu frame siap.')
+ const b=stage.getBoundingClientRect()
+ const x=Math.round(540*(e.clientX-b.left)/b.width),y=Math.round(960*(e.clientY-b.top)/b.height)
+ save()
+ points[key]=points[key].filter(p=>p[0]!==f)
+ points[key].push([f,x,y]);points[key].sort((a,b)=>a[0]-b[0])
+ draw();msg('Titik tersimpan di frame '+f+' · x '+x+' · y '+y)
+}
+el('del').onclick=()=>{save();points[key]=points[key].filter(p=>p[0]!==f);draw();msg('Titik pada frame ini dihapus.')}
+el('undo').onclick=()=>{if(historyList.length)points=JSON.parse(historyList.pop());draw();msg('Periksa kembali posisi titik.')}
+el('json').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return
+ try{
+  if(file.size>100000)throw Error()
+  const data=JSON.parse(await file.text())
+  if(!data||Object.keys(data).length!==3)throw Error()
+  for(const [k,[lo,hi]] of Object.entries(tracks)){
+   const list=data[k]
+   if(!Array.isArray(list)||list.some((p,i)=>!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)||!Number.isInteger(p[0])||p[0]<lo||p[0]>hi||p[1]<0||p[1]>540||p[2]<0||p[2]>960||(i&&p[0]<=list[i-1][0])))throw Error()
+  }
+  save();points=data;draw();msg('Titik dimuat. Garis putus-putus menunjukkan posisi perkiraan.')
+ }catch{msg('JSON tidak valid. Periksa rentang dan urutan titik.')}
+ e.target.value=''
+}
+el('export').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify(points,null,2)],{type:'application/json'}))
+ const a=document.createElement('a');a.href=url;a.download='tracks.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(url),1000)
+ msg(Object.values(points).some(p=>!p.length)?'Draft disimpan. Lengkapi ketiga warna sebelum render.':'Simpan file di folder proyek. Jalankan render dengan --tracks tracks.json --start '+offset())
+}
+select(key)
+</script>
+</html>
